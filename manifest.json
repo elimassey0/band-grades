@@ -1,0 +1,10 @@
+{
+  "name": "Band Grade Tracker",
+  "short_name": "Band Grades",
+  "description": "Track student grades for your band class",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1e3a8a",
+  "theme_color": "#1e3a8a",
+  "orientation": "portrait-primary"
+}

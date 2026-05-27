@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Band Grades">
+  <meta name="theme-color" content="#1e3a8a">
+  <title>Band Grade Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy:#1e3a8a; --blue:#2563eb; --gold:#f59e0b; --goldd:#d97706;
+      --bg:#f1f5f9; --card:#ffffff; --bdr:#e2e8f0;
+      --txt:#1e293b; --txt2:#64748b; --txt3:#94a3b8;
+      --green:#16a34a; --red:#dc2626; --purple:#7c3aed; --amber:#d97706;
+      --r:12px; --rs:8px;
+      --sh:0 1px 3px rgba(0,0,0,.10),0 1px 2px rgba(0,0,0,.06);
+    }
+    html { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; -webkit-font-smoothing:antialiased; }
+    body { background:var(--bg); color:var(--txt); min-height:100dvh; overscroll-behavior:none; }
+    #app { display:flex; flex-direction:column; min-height:100dvh; max-width:600px; margin:0 auto; }
+
+    /* Header */
+    .hdr { background:var(--navy); color:white; height:56px; display:flex; align-items:center; gap:10px; padding:0 16px; position:sticky; top:0; z-index:100; box-shadow:var(--sh); }
+    .hdr-back { display:none; background:none; border:none; color:white; font-size:24px; cursor:pointer; padding:4px 8px 4px 0; line-height:1; }
+    .hdr-back.vis { display:block; }
+    .hdr-title { flex:1; font-size:17px; font-weight:600; display:flex; align-items:center; gap:6px; }
+    .sync-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; transition:background .3s; }
+    .sync-dot.ok { background:#4ade80; } .sync-dot.syncing { background:var(--gold); animation:pulse .9s infinite; } .sync-dot.err { background:#f87171; } .sync-dot.hidden { display:none; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* Bottom nav — 4 tabs */
+    .bnav { position:fixed; bottom:0; left:0; right:0; background:var(--card); border-top:1px solid var(--bdr); display:flex; z-index:100; max-width:600px; margin:0 auto; padding-bottom:env(safe-area-inset-bottom); }
+    .nb { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:7px 2px; background:none; border:none; cursor:pointer; color:var(--txt3); font-size:10px; font-weight:500; font-family:inherit; transition:color .15s; }
+    .nb.on { color:var(--navy); }
+    .nb .ni { font-size:20px; line-height:1; }
+    .nb-add .ni-wrap { width:42px; height:42px; background:var(--gold); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:24px; box-shadow:0 2px 8px rgba(245,158,11,.4); }
+    .nb-add.on .ni-wrap { background:var(--navy); }
+
+    /* Pages */
+    .pg { flex:1; display:none; flex-direction:column; padding-bottom:88px; }
+    .pg.on { display:flex; }
+    .pgs { overflow-y:auto; flex:1; }
+
+    /* Semester tabs */
+    .sem-tabs { display:flex; gap:6px; padding:12px 16px 4px; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .sem-tabs::-webkit-scrollbar { display:none; }
+    .sem-tab { flex-shrink:0; padding:6px 14px; border-radius:20px; border:1.5px solid var(--bdr); background:var(--card); font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; color:var(--txt2); transition:all .15s; }
+    .sem-tab.on { background:var(--navy); color:white; border-color:var(--navy); }
+
+    /* Section */
+    .sec { padding:16px; }
+    .sec-hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .sec-lbl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--txt2); }
+
+    /* Buttons */
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:11px 18px; border-radius:var(--rs); border:none; font-size:15px; font-weight:600; cursor:pointer; font-family:inherit; transition:opacity .15s; }
+    .btn:active { opacity:.75; }
+    .btn-navy { background:var(--navy); color:white; } .btn-out { background:transparent; color:var(--navy); border:2px solid var(--navy); }
+    .btn-red { background:var(--red); color:white; } .btn-sm { padding:7px 13px; font-size:13px; } .btn-blk { display:flex; width:100%; }
+
+    /* Forms */
+    .fg { display:flex; flex-direction:column; gap:6px; margin-bottom:16px; }
+    .fl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--txt2); }
+    .fi,.fs,.ft { background:var(--card); border:1.5px solid var(--bdr); border-radius:var(--rs); padding:12px 14px; font-size:15px; font-family:inherit; color:var(--txt); width:100%; outline:none; transition:border-color .15s; }
+    .fi:focus,.fs:focus,.ft:focus { border-color:var(--blue); }
+    .fs { appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%2364748b' d='M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px; padding-right:40px; cursor:pointer; }
+    .fhint { font-size:12px; color:var(--txt3); }
+
+    /* Category grid */
+    .cat-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .cat-btn { padding:13px 12px; border-radius:var(--rs); border:2px solid var(--bdr); background:var(--card); cursor:pointer; text-align:left; font-family:inherit; transition:all .15s; }
+    .cat-ico { font-size:22px; margin-bottom:5px; display:block; }
+    .cat-nm { font-size:14px; font-weight:700; color:var(--txt); display:block; }
+    .cat-pts { font-size:12px; color:var(--txt2); }
+
+    /* Roster */
+    .slist { display:flex; flex-direction:column; gap:8px; }
+    .sc { background:var(--card); border-radius:var(--r); box-shadow:var(--sh); padding:14px 16px; display:flex; align-items:center; gap:12px; cursor:pointer; -webkit-user-select:none; user-select:none; transition:transform .1s; }
+    .sc:active { transform:scale(.99); }
+    .sc-av { width:44px; height:44px; border-radius:50%; background:var(--navy); color:white; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:700; flex-shrink:0; }
+    .sc-info { flex:1; min-width:0; }
+    .sc-name { font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sc-sub { font-size:13px; color:var(--txt2); margin-top:2px; }
+    .sc-gr { text-align:right; flex-shrink:0; }
+    .gb { font-size:24px; font-weight:800; line-height:1; }
+    .gp { font-size:11px; color:var(--txt2); margin-top:2px; }
+    .gA,.gB{color:var(--green);} .gC{color:#ca8a04;} .gD{color:#ea580c;} .gF{color:var(--red);} .g-{color:var(--txt3);}
+
+    /* Empty */
+    .empty { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:60px 32px; text-align:center; gap:10px; }
+    .empty-ico{font-size:52px;} .empty-ttl{font-size:18px;font-weight:600;} .empty-sub{font-size:14px;color:var(--txt2);}
+
+    /* Bulk list (add grade) */
+    .bulk-list { border:1.5px solid var(--bdr); border-radius:var(--rs); overflow:hidden; background:var(--card); }
+    .bulk-row { display:flex; align-items:center; gap:10px; padding:11px 14px; border-bottom:1px solid var(--bdr); }
+    .bulk-row:last-child { border-bottom:none; }
+    .bulk-name { flex:1; font-size:14px; }
+    .chip { padding:4px 9px; border-radius:20px; font-size:12px; font-weight:600; border:1.5px solid; cursor:pointer; background:transparent; font-family:inherit; transition:all .15s; }
+    .chip-ok{color:var(--green);border-color:var(--green);} .chip-ok.on{background:var(--green);color:white;}
+    .chip-exc{color:var(--goldd);border-color:var(--goldd);} .chip-exc.on{background:var(--goldd);color:white;}
+    .chip-abs{color:var(--red);border-color:var(--red);} .chip-abs.on{background:var(--red);color:white;}
+
+    /* ── Attendance list ── */
+    .att-card { background:var(--card); border-radius:var(--r); box-shadow:var(--sh); padding:14px 16px; display:flex; align-items:center; gap:12px; cursor:pointer; transition:transform .1s; }
+    .att-card:active { transform:scale(.99); }
+    .att-card-ico { font-size:26px; flex-shrink:0; }
+    .att-card-info { flex:1; min-width:0; }
+    .att-card-name { font-weight:600; font-size:15px; }
+    .att-card-sub { font-size:13px; color:var(--txt2); margin-top:2px; }
+    .att-card-badges { display:flex; gap:5px; flex-wrap:wrap; margin-top:5px; }
+    .att-badge { font-size:11px; font-weight:700; padding:2px 7px; border-radius:10px; }
+    .ab-ok  { background:#dcfce7; color:#15803d; }
+    .ab-tdy { background:#fef3c7; color:#92400e; }
+    .ab-exc { background:#ede9fe; color:#6d28d9; }
+    .ab-abs { background:#fee2e2; color:#991b1b; }
+    .att-del { background:none; border:none; color:var(--txt3); cursor:pointer; font-size:18px; padding:6px; flex-shrink:0; }
+    .att-del:active { color:var(--red); }
+
+    /* ── Take Attendance roll list ── */
+    .roll-list { display:flex; flex-direction:column; gap:1px; border:1.5px solid var(--bdr); border-radius:var(--rs); overflow:hidden; background:var(--bdr); }
+    .roll-row { background:var(--card); padding:12px 14px; display:flex; align-items:center; gap:10px; }
+    .roll-name { flex:1; font-size:15px; font-weight:500; }
+    .roll-chips { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+    .rchip { padding:5px 10px; border-radius:6px; border:1.5px solid; cursor:pointer; font-size:12px; font-weight:700; background:transparent; font-family:inherit; transition:all .15s; white-space:nowrap; }
+    .rchip-ok  { color:var(--green);  border-color:var(--green);  } .rchip-ok.on  { background:var(--green);  color:white; }
+    .rchip-tdy { color:var(--amber);  border-color:var(--amber);  } .rchip-tdy.on { background:var(--amber);  color:white; }
+    .rchip-exc { color:var(--purple); border-color:var(--purple); } .rchip-exc.on { background:var(--purple); color:white; }
+    .rchip-abs { color:var(--red);    border-color:var(--red);    } .rchip-abs.on { background:var(--red);    color:white; }
+
+    /* ── Student detail ── */
+    .det-hdr { background:var(--navy); color:white; padding:24px 20px; display:flex; align-items:center; gap:16px; }
+    .det-av { width:60px; height:60px; border-radius:50%; background:rgba(255,255,255,.15); display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:700; flex-shrink:0; }
+    .det-name { font-size:19px; font-weight:700; }
+    .det-pts  { font-size:13px; opacity:.7; margin-top:3px; }
+    .det-lg   { margin-left:auto; font-size:44px; font-weight:800; color:var(--gold); line-height:1; text-align:right; }
+    .det-pct  { font-size:13px; opacity:.65; margin-top:3px; }
+
+    /* Term grid */
+    .term-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+    .term-card { background:var(--card); border-radius:var(--r); box-shadow:var(--sh); padding:14px; }
+    .term-lbl  { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--txt2); margin-bottom:4px; }
+    .term-grade { font-size:28px; font-weight:800; line-height:1; }
+    .term-sems  { display:flex; gap:5px; margin-top:8px; flex-wrap:wrap; }
+    .term-sem-chip { font-size:11px; font-weight:600; padding:3px 8px; border-radius:12px; background:var(--bg); color:var(--txt2); }
+
+    /* Attendance summary strip */
+    .att-sum-strip { background:var(--card); border-radius:var(--r); box-shadow:var(--sh); padding:14px 16px; margin-bottom:16px; }
+    .att-sum-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+    .att-sum-pill { font-size:12px; font-weight:600; padding:3px 10px; border-radius:12px; }
+
+    /* Category bars */
+    .cat-bar-row { display:flex; align-items:center; gap:10px; }
+    .cat-bar-ico { font-size:18px; flex-shrink:0; }
+    .cat-bar-inf { flex:1; }
+    .cat-bar-lbl { font-size:13px; font-weight:600; }
+    .cat-bar-wrap { height:6px; background:var(--bdr); border-radius:3px; margin-top:4px; overflow:hidden; }
+    .cat-bar { height:100%; border-radius:3px; transition:width .4s; }
+    .cat-bar-pts { font-size:13px; font-weight:600; flex-shrink:0; min-width:72px; text-align:right; }
+
+    /* Grade history */
+    .gh { display:flex; flex-direction:column; gap:8px; }
+    .ge { background:var(--card); border-radius:var(--r); box-shadow:var(--sh); padding:13px 14px; display:flex; align-items:center; gap:10px; }
+    .ge-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+    .ge-info { flex:1; min-width:0; }
+    .ge-ev { font-weight:600; font-size:14px; }
+    .ge-meta { font-size:12px; color:var(--txt2); margin-top:2px; }
+    .ge-pts { text-align:right; flex-shrink:0; }
+    .ge-earned { font-weight:700; font-size:16px; }
+    .ge-max { font-size:12px; color:var(--txt2); }
+    .ge-del { background:none; border:none; color:var(--txt3); cursor:pointer; padding:4px; border-radius:4px; font-size:16px; flex-shrink:0; }
+    .ge-del:active { color:var(--red); }
+    .tag { display:inline-block; font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; vertical-align:middle; margin-left:4px; }
+    .tag-exc{background:#fef3c7;color:#92400e;} .tag-abs{background:#fee2e2;color:#991b1b;}
+    .tag-tdy{background:#fef3c7;color:#92400e;} .tag-sem{background:#e0e7ff;color:#3730a3;}
+    .tag-att{background:#f0fdf4;color:#15803d;}
+
+    /* Settings */
+    .scard { background:var(--card); border-radius:var(--r); overflow:hidden; box-shadow:var(--sh); }
+    .srow { display:flex; align-items:center; gap:12px; padding:14px 16px; border-bottom:1px solid var(--bdr); cursor:pointer; }
+    .srow:last-child { border-bottom:none; }
+    .srow-ico{font-size:20px;width:28px;text-align:center;} .srow-txt{flex:1;} .srow-ttl{font-size:15px;font-weight:500;} .srow-sub{font-size:12px;color:var(--txt2);margin-top:1px;} .srow-arr{color:var(--txt3);}
+    .sync-setup { background:var(--card); border-radius:var(--r); box-shadow:var(--sh); padding:18px; }
+    details summary { cursor:pointer; font-size:14px; font-weight:600; color:var(--navy); list-style:none; display:flex; align-items:center; gap:6px; }
+    details summary::before { content:'▶'; font-size:10px; transition:transform .2s; }
+    details[open] summary::before { transform:rotate(90deg); }
+    .setup-steps { margin-top:14px; padding-left:18px; font-size:13px; color:var(--txt2); line-height:2; }
+    .setup-steps li { margin-bottom:2px; }
+    .setup-steps strong { color:var(--txt); }
+    .setup-steps code { background:var(--bg); padding:1px 5px; border-radius:4px; font-size:12px; }
+
+    /* Modal */
+    .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:200; display:none; align-items:flex-end; justify-content:center; }
+    .modal-bg.on { display:flex; }
+    .modal { background:var(--bg); border-radius:20px 20px 0 0; padding:20px; width:100%; max-width:600px; max-height:90vh; overflow-y:auto; padding-bottom:calc(20px + env(safe-area-inset-bottom)); }
+    .modal-handle { width:36px; height:4px; background:var(--bdr); border-radius:2px; margin:0 auto 18px; }
+    .modal-ttl { font-size:18px; font-weight:700; margin-bottom:18px; }
+
+    /* Toast */
+    .toast { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); background:#1e293b; color:white; padding:10px 20px; border-radius:24px; font-size:14px; font-weight:500; z-index:300; opacity:0; transition:opacity .2s; white-space:nowrap; pointer-events:none; }
+    .toast.on { opacity:1; }
+    .card { background:var(--card); border-radius:var(--r); box-shadow:var(--sh); }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <header class="hdr">
+    <button class="hdr-back" id="backBtn" onclick="goBack()">‹</button>
+    <div class="hdr-title">
+      <span id="hdrTitle">🎵 Band Grades</span>
+      <span class="sync-dot hidden" id="syncDot"></span>
+    </div>
+  </header>
+
+  <!-- ══ ROSTER ══ -->
+  <div id="pg-roster" class="pg on">
+    <div class="sem-tabs" id="rosterTabs"></div>
+    <div class="pgs">
+      <div class="sec">
+        <div class="sec-hdr">
+          <span class="sec-lbl" id="rosterLbl">Students</span>
+          <button class="btn btn-navy btn-sm" onclick="openModal('addStudModal')">+ Add Students</button>
+        </div>
+        <div class="slist" id="studentList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ ADD GRADE ══ -->
+  <div id="pg-add" class="pg">
+    <div class="pgs"><div class="sec">
+      <h2 style="font-size:20px;font-weight:700;margin-bottom:20px">Add Grade</h2>
+      <div class="fg"><label class="fl">Category</label><div class="cat-grid" id="catGrid"></div></div>
+      <div id="grp-custom" style="display:none">
+        <div class="fg"><label class="fl">Category Name</label><input class="fi" id="customCatName" type="text" placeholder="e.g. Band Camp, Uniform Check"></div>
+        <div class="fg"><label class="fl">Max Points</label><input class="fi" id="customMaxPts" type="number" placeholder="e.g. 100" min="1"></div>
+      </div>
+      <div class="fg"><label class="fl">Event / Assignment Name</label><input class="fi" id="evName" type="text" placeholder="e.g. Fall Concert, Marching Scales, Week 3"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fg"><label class="fl">Date</label><input class="fi" id="evDate" type="date"></div>
+        <div class="fg"><label class="fl">Semester</label><select class="fs" id="evSem"><option value="1">Semester 1</option><option value="2">Semester 2</option><option value="3">Semester 3</option><option value="4">Semester 4</option></select></div>
+      </div>
+      <div class="fg"><label class="fl">Apply To</label><select class="fs" id="applyTo" onchange="onApplyChange()"><option value="all">All Students (bulk)</option><option value="one">One Student</option></select></div>
+      <div id="grp-one" style="display:none">
+        <div class="fg"><label class="fl">Student</label><select class="fs" id="oneStudent"></select></div>
+        <div class="fg"><label class="fl">Points Earned <span id="maxLbl" style="font-weight:400;text-transform:none;letter-spacing:0"> — max: <span id="maxVal">—</span></span></label><input class="fi" id="pts" type="number" placeholder="Points earned" min="0"></div>
+      </div>
+      <div id="grp-all">
+        <div class="fg"><label class="fl">Attendance</label><p style="font-size:13px;color:var(--txt2);margin-bottom:8px">All students get full points. Tap to mark exceptions.</p><div class="bulk-list" id="bulkList"></div></div>
+      </div>
+      <div class="fg"><label class="fl">Notes (optional)</label><textarea class="ft" id="evNotes" rows="2" placeholder="Any additional notes..."></textarea></div>
+      <div style="display:flex;gap:10px;margin-top:4px">
+        <button class="btn btn-navy btn-blk" onclick="saveGrade(false)">Save Grade</button>
+        <button class="btn btn-out" onclick="saveGrade(true)">+ Another</button>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ══ ATTENDANCE ══ -->
+  <div id="pg-attendance" class="pg">
+    <div class="pgs"><div class="sec">
+      <div class="sec-hdr">
+        <span class="sec-lbl" id="attLbl">Attendance Log</span>
+        <button class="btn btn-navy btn-sm" onclick="showPage('take-att')">📋 Take Attendance</button>
+      </div>
+      <div id="attList"></div>
+    </div></div>
+  </div>
+
+  <!-- ══ TAKE ATTENDANCE ══ -->
+  <div id="pg-take-att" class="pg">
+    <div class="pgs"><div class="sec">
+      <h2 style="font-size:20px;font-weight:700;margin-bottom:6px">Take Attendance</h2>
+      <p style="font-size:13px;color:var(--txt2);margin-bottom:20px">Saves a log entry and creates grade entries automatically.</p>
+
+      <div class="fg"><label class="fl">Category (for grade)</label><div class="cat-grid" id="attCatGrid"></div></div>
+      <div id="att-grp-custom" style="display:none">
+        <div class="fg"><label class="fl">Category Name</label><input class="fi" id="attCustomName" type="text" placeholder="e.g. Band Camp"></div>
+        <div class="fg"><label class="fl">Max Points</label><input class="fi" id="attCustomPts" type="number" placeholder="e.g. 100" min="1"></div>
+      </div>
+      <p id="attPtsNote" style="font-size:12px;color:var(--txt3);margin-bottom:12px;margin-top:-8px"></p>
+
+      <div class="fg"><label class="fl">Event Name</label><input class="fi" id="attEvName" type="text" placeholder="e.g. Marching Rehearsal, Tuesday Class"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fg"><label class="fl">Date</label><input class="fi" id="attDate" type="date"></div>
+        <div class="fg"><label class="fl">Semester</label><select class="fs" id="attSem"><option value="1">Semester 1</option><option value="2">Semester 2</option><option value="3">Semester 3</option><option value="4">Semester 4</option></select></div>
+      </div>
+      <div class="fg"><label class="fl">Notes (optional)</label><textarea class="ft" id="attNotes" rows="2" placeholder=""></textarea></div>
+
+      <div class="fg">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <label class="fl" style="margin:0">Roll Call</label>
+          <button class="btn btn-sm btn-out" onclick="markAllPresent()">Mark All Present</button>
+        </div>
+        <div class="roll-list" id="rollList"></div>
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:4px">
+        <button class="btn btn-navy btn-blk" onclick="saveAttendance()">Save Attendance</button>
+        <button class="btn btn-out" onclick="goBack()">Cancel</button>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ══ STUDENT DETAIL ══ -->
+  <div id="pg-detail" class="pg">
+    <div class="pgs" id="detailBody"></div>
+  </div>
+
+  <!-- ══ SETTINGS ══ -->
+  <div id="pg-settings" class="pg">
+    <div class="pgs"><div class="sec">
+
+      <div style="margin-bottom:20px">
+        <div class="sec-lbl" style="margin-bottom:8px">Current Semester</div>
+        <div class="scard">
+          <div class="srow" style="cursor:default">
+            <span class="srow-ico">📅</span>
+            <div class="srow-txt"><div class="srow-ttl">Active Semester</div><div class="srow-sub">New grades & attendance default to this semester</div></div>
+            <select class="fs" id="settingsSem" onchange="setCurrentSem(+this.value)" style="width:90px;padding:7px 10px;font-size:14px">
+              <option value="1">Sem 1</option><option value="2">Sem 2</option><option value="3">Sem 3</option><option value="4">Sem 4</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:20px">
+        <div class="sec-lbl" style="margin-bottom:8px">Cloud Sync <span id="syncStatusLbl" style="font-weight:400;text-transform:none;letter-spacing:0;margin-left:6px;font-size:11px"></span></div>
+        <div class="sync-setup">
+          <details id="setupDetails">
+            <summary>📖 How to set up free sync (10 min, one-time)</summary>
+            <ol class="setup-steps">
+              <li>Go to <strong>console.firebase.google.com</strong> and sign in with Google</li>
+              <li>Click <strong>Create a project</strong> → name it anything → Continue</li>
+              <li>Turn off Google Analytics → <strong>Create project</strong></li>
+              <li>In the left menu: <strong>Build → Firestore Database → Create database</strong></li>
+              <li>Choose <strong>Start in test mode</strong> → Next → Enable</li>
+              <li>In Firestore click <strong>Rules</strong> → change to <code>allow read, write: if true;</code> → <strong>Publish</strong></li>
+              <li>Click ⚙️ gear → <strong>Project settings</strong> → scroll to "Your apps" → click <strong>&lt;/&gt;</strong></li>
+              <li>Name the app anything → <strong>Register app</strong></li>
+              <li>Copy <strong>apiKey</strong> and <strong>projectId</strong> from the config → paste below</li>
+            </ol>
+          </details>
+          <div style="margin-top:18px;display:flex;flex-direction:column;gap:12px">
+            <div class="fg" style="margin:0"><label class="fl">Firebase API Key</label><input class="fi" id="syncApiKey" type="text" placeholder="AIzaSy..."></div>
+            <div class="fg" style="margin:0"><label class="fl">Firebase Project ID</label><input class="fi" id="syncProjectId" type="text" placeholder="my-band-grades-12345"></div>
+            <div class="fg" style="margin:0">
+              <label class="fl">Class ID <span style="font-weight:400;text-transform:none;letter-spacing:0">(your secret — same on all devices)</span></label>
+              <input class="fi" id="syncClassId" type="text" placeholder="e.g. smithband2025">
+              <div class="fhint">Pick any word or phrase. Enter the exact same ID on every device.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-navy" onclick="saveSync()">Save &amp; Connect</button>
+              <button class="btn btn-out btn-sm" onclick="syncNow()" id="syncNowBtn" style="display:none">↻ Sync Now</button>
+              <button class="btn btn-red btn-sm" onclick="disconnectSync()" id="disconnectBtn" style="display:none">Disconnect</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:20px">
+        <div class="sec-lbl" style="margin-bottom:8px">Data Backup</div>
+        <div class="scard">
+          <div class="srow" onclick="exportData()"><span class="srow-ico">📤</span><div class="srow-txt"><div class="srow-ttl">Export Grades</div><div class="srow-sub">Download a backup file</div></div><span class="srow-arr">›</span></div>
+          <div class="srow" onclick="document.getElementById('importFile').click()"><span class="srow-ico">📥</span><div class="srow-txt"><div class="srow-ttl">Import Grades</div><div class="srow-sub">Restore from a backup file</div></div><span class="srow-arr">›</span></div>
+        </div>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+      </div>
+
+      <div style="margin-bottom:20px">
+        <div class="sec-lbl" style="margin-bottom:8px">Manage Students</div>
+        <div class="scard" id="settingsStudents"></div>
+      </div>
+
+    </div></div>
+  </div>
+
+  <!-- Bottom nav — 4 tabs -->
+  <nav class="bnav">
+    <button class="nb on"  id="nav-roster"     onclick="showPage('roster')">    <span class="ni">👥</span>Students</button>
+    <button class="nb"     id="nav-attendance" onclick="showPage('attendance')"><span class="ni">📋</span>Attendance</button>
+    <button class="nb nb-add" id="nav-add"     onclick="showPage('add')">      <div class="ni-wrap">＋</div>Add Grade</button>
+    <button class="nb"     id="nav-settings"   onclick="showPage('settings')"> <span class="ni">⚙️</span>Settings</button>
+  </nav>
+</div>
+
+<!-- Modals -->
+<div class="modal-bg" id="addStudModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-ttl">Add Students</div>
+    <div class="fg"><label class="fl">Student Names</label><textarea class="ft" id="newNames" rows="8" placeholder="Enter one name per line:&#10;&#10;John Smith&#10;Jane Doe&#10;Alex Johnson&#10;..."></textarea><div class="fhint">One name per line — you can paste a whole list at once</div></div>
+    <div style="display:flex;gap:10px"><button class="btn btn-navy btn-blk" onclick="addStudents()">Add Students</button><button class="btn btn-out" onclick="closeModal('addStudModal')">Cancel</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="confirmModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-ttl" id="confirmTtl">Are you sure?</div>
+    <p id="confirmMsg" style="color:var(--txt2);margin-bottom:20px;font-size:14px"></p>
+    <div style="display:flex;gap:10px"><button class="btn btn-red btn-blk" id="confirmOk">Delete</button><button class="btn btn-out" onclick="closeModal('confirmModal')">Cancel</button></div>
+  </div>
+</div>
+
+<!-- Attendance session detail modal -->
+<div class="modal-bg" id="attDetailModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div id="attDetailBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════
+const CATS = [
+  { id:'performance',   name:'Performance',   pts:150, icon:'🎺', color:'#ef4444' },
+  { id:'assessment',    name:'Assessment',     pts:100, icon:'📝', color:'#8b5cf6' },
+  { id:'rehearsal',     name:'Rehearsal',      pts:75,  icon:'🎵', color:'#10b981' },
+  { id:'participation', name:'Participation',  pts:50,  icon:'⭐', color:'#f59e0b' },
+  { id:'custom',        name:'Custom',         pts:null, icon:'✏️', color:'#6366f1' },
+];
+const TERMS = [{ id:1, label:'Term 1', sems:[1,2] }, { id:2, label:'Term 2', sems:[3,4] }];
+
+// ═══════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════
+let S  = { students:[], grades:[], attendance:[], _ts:0 };
+let LS = { currentSem:1, sync:null };
+
+// UI
+let curPage='roster', navHist=[];
+let selCat=null, bulkSt={}, rosterSem=0, detailSem=0, detailId=null;
+let attSelCat=null, attStatuses={};
+
+// ═══════════════════════════════════════════════════
+// PERSISTENCE
+// ═══════════════════════════════════════════════════
+function save() {
+  S._ts = Date.now();
+  localStorage.setItem('bgApp_v2', JSON.stringify(S));
+  syncPush();
+}
+function load() {
+  try { const r=localStorage.getItem('bgApp_v2'); if(r) S=JSON.parse(r); } catch(e){}
+  if (!S.attendance) S.attendance = [];
+  // migrate: ensure sem on all grades
+  S.grades.forEach(g => { if(!g.sem) g.sem=1; });
+  try { const r=localStorage.getItem('bgLS_v2'); if(r) LS={...LS,...JSON.parse(r)}; } catch(e){}
+}
+function saveLS() { localStorage.setItem('bgLS_v2', JSON.stringify(LS)); }
+
+// ═══════════════════════════════════════════════════
+// SYNC
+// ═══════════════════════════════════════════════════
+function fsUrl() {
+  const {apiKey,projectId,classId}=LS.sync;
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/bandclasses/${classId}?key=${apiKey}`;
+}
+function setSyncDot(st) {
+  const d=document.getElementById('syncDot');
+  d.className='sync-dot '+(st==='hidden'?'hidden':st);
+}
+let _pushT;
+function syncPush() {
+  if(!LS.sync) return;
+  clearTimeout(_pushT);
+  _pushT=setTimeout(async()=>{
+    setSyncDot('syncing');
+    try {
+      await fetch(fsUrl(),{method:'PATCH',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({fields:{d:{stringValue:JSON.stringify(S)},ts:{stringValue:String(S._ts)}}})});
+      setSyncDot('ok'); setStatusLbl('Connected · Synced just now');
+    } catch(e){ setSyncDot('err'); setStatusLbl('Sync error — check connection'); }
+  },800);
+}
+async function syncPull() {
+  if(!LS.sync) return; setSyncDot('syncing');
+  try {
+    const r=await fetch(fsUrl());
+    if(r.status===404){ syncPush(); return; }
+    if(!r.ok) throw new Error();
+    const doc=await r.json();
+    const remTs=parseInt(doc.fields?.ts?.stringValue||'0');
+    const remRaw=doc.fields?.d?.stringValue;
+    if(remRaw && remTs>(S._ts||0)){
+      S=JSON.parse(remRaw); if(!S.attendance) S.attendance=[];
+      localStorage.setItem('bgApp_v2',JSON.stringify(S));
+      rerenderAll(); toast('Grades updated from cloud');
+    }
+    setSyncDot('ok'); setStatusLbl('Connected · Synced just now');
+  } catch(e){ setSyncDot('err'); setStatusLbl('Sync error'); }
+}
+async function syncNow() { await syncPull(); }
+function saveSync() {
+  const apiKey=document.getElementById('syncApiKey').value.trim();
+  const projectId=document.getElementById('syncProjectId').value.trim();
+  const classId=document.getElementById('syncClassId').value.trim();
+  if(!apiKey||!projectId||!classId){toast('Fill in all three fields');return;}
+  LS.sync={apiKey,projectId,classId}; saveLS(); updateSyncUI(); syncPull(); toast('Sync configured!');
+}
+function disconnectSync() { LS.sync=null; saveLS(); setSyncDot('hidden'); updateSyncUI(); toast('Sync disconnected'); }
+function updateSyncUI() {
+  const c=!!LS.sync;
+  document.getElementById('syncNowBtn').style.display=c?'':'none';
+  document.getElementById('disconnectBtn').style.display=c?'':'none';
+  if(c){
+    document.getElementById('syncApiKey').value=LS.sync.apiKey;
+    document.getElementById('syncProjectId').value=LS.sync.projectId;
+    document.getElementById('syncClassId').value=LS.sync.classId;
+    setSyncDot('ok');
+  } else { setSyncDot('hidden'); }
+}
+function setStatusLbl(m){ const el=document.getElementById('syncStatusLbl'); if(el) el.textContent=m||''; }
+
+// ═══════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function today(){ return new Date().toISOString().split('T')[0]; }
+function fmtDate(s){ if(!s)return''; const[y,m,d]=s.split('-'); return `${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+m-1]} ${+d}, ${y}`; }
+function cat(id){ return CATS.find(c=>c.id===id); }
+function stuGrades(sid,sem=0){ return S.grades.filter(g=>g.sid===sid&&(sem===0||g.sem===sem)); }
+
+function stats(sid,sem=0){
+  const gs=stuGrades(sid,sem); let earned=0,possible=0;
+  const bycat={}; CATS.forEach(c=>{bycat[c.id]={earned:0,possible:0,n:0};});
+  gs.forEach(g=>{ earned+=g.earned; possible+=g.possible; const cid=g.cat||'custom'; if(bycat[cid]){bycat[cid].earned+=g.earned;bycat[cid].possible+=g.possible;bycat[cid].n++;} });
+  return{earned,possible,bycat};
+}
+function termPct(sid,term){
+  const t=TERMS[term-1];
+  const p1=stats(sid,t.sems[0]), p2=stats(sid,t.sems[1]);
+  const r1=p1.possible>0?p1.earned/p1.possible:null;
+  const r2=p2.possible>0?p2.earned/p2.possible:null;
+  if(r1===null&&r2===null)return null;
+  if(r1===null)return r2; if(r2===null)return r1;
+  return(r1+r2)/2;
+}
+function letterGrade(e,p){ if(p===0)return'—'; const r=e/p; if(r>=.9)return'A'; if(r>=.8)return'B'; if(r>=.7)return'C'; if(r>=.6)return'D'; return'F'; }
+function ltrRatio(r){ if(r===null)return'—'; if(r>=.9)return'A'; if(r>=.8)return'B'; if(r>=.7)return'C'; if(r>=.6)return'D'; return'F'; }
+function pct(e,p){ return p===0?0:Math.round(e/p*100); }
+function initials(n){ return n.trim().split(/\s+/).map(w=>w[0]).join('').toUpperCase().slice(0,2); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// Attendance point values per status
+function attPts(status, maxPts){
+  if(status==='ok')  return{earned:maxPts, possible:maxPts};
+  if(status==='tdy') return{earned:Math.round(maxPts*.5), possible:maxPts};
+  if(status==='exc') return{earned:0, possible:0};   // excused = grade-neutral
+  if(status==='abs') return{earned:0, possible:maxPts}; // unexcused = hurts grade
+  return{earned:maxPts,possible:maxPts};
+}
+
+function attSummary(sid, sem=0){
+  const sessions=S.attendance.filter(a=>sem===0||a.sem===sem);
+  let ok=0,tdy=0,exc=0,abs=0;
+  sessions.forEach(s=>{ const e=s.entries.find(e=>e.sid===sid); if(e){if(e.status==='ok')ok++;else if(e.status==='tdy')tdy++;else if(e.status==='exc')exc++;else abs++;} });
+  return{ok,tdy,exc,abs,total:ok+tdy+exc+abs};
+}
+
+// ═══════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════
+function showPage(id, push=true){
+  if(push&&curPage!==id) navHist.push(curPage);
+  curPage=id;
+  document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
+  document.getElementById(`pg-${id}`).classList.add('on');
+  document.querySelectorAll('.nb').forEach(b=>b.classList.remove('on'));
+  const nb=document.getElementById(`nav-${id}`); if(nb) nb.classList.add('on');
+  // sub-pages: highlight parent tab
+  if(id==='take-att'){ const nb2=document.getElementById('nav-attendance'); if(nb2) nb2.classList.add('on'); }
+  if(id==='detail')  { const nb2=document.getElementById('nav-roster');     if(nb2) nb2.classList.add('on'); }
+  document.getElementById('backBtn').classList.toggle('vis', ['detail','take-att'].includes(id));
+  if(id==='roster')     { document.getElementById('hdrTitle').textContent='🎵 Band Grades'; renderRoster(); }
+  if(id==='add')        { document.getElementById('hdrTitle').textContent='Add Grade'; resetForm(); renderForm(); }
+  if(id==='attendance') { document.getElementById('hdrTitle').textContent='📋 Attendance'; renderAttendance(); }
+  if(id==='take-att')   { document.getElementById('hdrTitle').textContent='Take Attendance'; resetAttForm(); renderAttForm(); }
+  if(id==='settings')   { document.getElementById('hdrTitle').textContent='Settings'; renderSettings(); }
+}
+function goBack(){ const prev=navHist.pop(); if(prev) showPage(prev,false); else showPage('roster',false); }
+function openDetail(sid){ detailId=sid; detailSem=0; renderDetail(sid); showPage('detail'); }
+function rerenderAll(){
+  if(curPage==='roster') renderRoster();
+  if(curPage==='detail'&&detailId) renderDetail(detailId);
+  if(curPage==='attendance') renderAttendance();
+  if(curPage==='settings') renderSettings();
+}
+
+// ═══════════════════════════════════════════════════
+// ROSTER
+// ═══════════════════════════════════════════════════
+function renderSemTabs(cid, cur, fn){
+  document.getElementById(cid).innerHTML=
+    [{sem:0,label:'All'},{sem:1,label:'Sem 1'},{sem:2,label:'Sem 2'},{sem:3,label:'Sem 3'},{sem:4,label:'Sem 4'}]
+    .map(t=>`<button class="sem-tab ${cur===t.sem?'on':''}" onclick="${fn}(${t.sem})">${t.label}</button>`).join('');
+}
+function setRosterSem(sem){ rosterSem=sem; renderRoster(); }
+
+function renderRoster(){
+  renderSemTabs('rosterTabs',rosterSem,'setRosterSem');
+  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  document.getElementById('rosterLbl').textContent=`Students (${sorted.length})`;
+  const list=document.getElementById('studentList');
+  if(sorted.length===0){
+    list.innerHTML=`<div class="empty"><div class="empty-ico">🎶</div><div class="empty-ttl">No students yet</div><div class="empty-sub">Tap "+ Add Students" to get started</div></div>`;
+    return;
+  }
+  list.innerHTML=sorted.map(st=>{
+    const{earned,possible}=stats(st.id,rosterSem);
+    const lg=letterGrade(earned,possible); const p=pct(earned,possible);
+    return `<div class="sc" onclick="openDetail('${st.id}')">
+      <div class="sc-av">${initials(st.name)}</div>
+      <div class="sc-info"><div class="sc-name">${esc(st.name)}</div><div class="sc-sub">${possible>0?`${earned} / ${possible} pts`:'No grades yet'}</div></div>
+      <div class="sc-gr"><div class="gb g${esc(lg)}">${lg}</div>${possible>0?`<div class="gp">${p}%</div>`:''}</div>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════════
+// ADD GRADE FORM
+// ═══════════════════════════════════════════════════
+function renderCatGrid(gridId, selFn, currentSel){
+  document.getElementById(gridId).innerHTML=CATS.map(c=>{
+    const sel=currentSel===c.id;
+    return `<button class="cat-btn" data-cid="${c.id}" onclick="${selFn}('${c.id}')"
+      style="${sel?`background:${c.color}18;border-color:${c.color};border-width:2.5px`:''}">
+      <span class="cat-ico">${c.icon}</span>
+      <span class="cat-nm">${c.name}</span>
+      <span class="cat-pts">${c.pts!==null?c.pts+' pts max':'Custom pts'}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderForm(){
+  renderCatGrid('catGrid','selGradeCat',selCat);
+  document.getElementById('evDate').value=today();
+  document.getElementById('evSem').value=LS.currentSem;
+  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  document.getElementById('oneStudent').innerHTML=sorted.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  renderBulkList();
+}
+function renderBulkList(){
+  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  sorted.forEach(s=>{if(!bulkSt[s.id]) bulkSt[s.id]='ok';});
+  const el=document.getElementById('bulkList');
+  if(sorted.length===0){el.innerHTML=`<div style="padding:14px;text-align:center;color:var(--txt3);font-size:14px">No students added yet.</div>`;return;}
+  el.innerHTML=sorted.map(s=>{
+    const st=bulkSt[s.id]||'ok';
+    return `<div class="bulk-row"><div class="bulk-name">${esc(s.name)}</div><div style="display:flex;gap:5px">
+      <button class="chip chip-ok  ${st==='ok' ?'on':''}" onclick="setBulk('${s.id}','ok')">✓ Full</button>
+      <button class="chip chip-exc ${st==='exc'?'on':''}" onclick="setBulk('${s.id}','exc')">Excused</button>
+      <button class="chip chip-abs ${st==='abs'?'on':''}" onclick="setBulk('${s.id}','abs')">Absent</button>
+    </div></div>`;
+  }).join('');
+}
+function setBulk(sid,status){ bulkSt[sid]=status; renderBulkList(); }
+
+function selGradeCat(id){
+  selCat=id; const c=cat(id);
+  renderCatGrid('catGrid','selGradeCat',selCat);
+  document.getElementById('grp-custom').style.display=id==='custom'?'':'none';
+  if(id!=='custom'){ document.getElementById('maxVal').textContent=c.pts; document.getElementById('pts').max=c.pts; }
+}
+function onApplyChange(){
+  const v=document.getElementById('applyTo').value;
+  document.getElementById('grp-one').style.display=v==='one'?'':'none';
+  document.getElementById('grp-all').style.display=v==='all'?'':'none';
+}
+function resetForm(){
+  selCat=null; bulkSt={};
+  ['evName','evNotes','pts','customCatName','customMaxPts'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('evDate').value=today(); document.getElementById('evSem').value=LS.currentSem;
+  document.getElementById('applyTo').value='all';
+  document.getElementById('grp-one').style.display='none'; document.getElementById('grp-all').style.display='';
+  document.getElementById('grp-custom').style.display='none'; document.getElementById('maxVal').textContent='—';
+}
+function saveGrade(another){
+  if(!selCat){toast('Please choose a category');return;}
+  const c=cat(selCat);
+  const evName=document.getElementById('evName').value.trim();
+  const evDate=document.getElementById('evDate').value||today();
+  const evNotes=document.getElementById('evNotes').value.trim();
+  const sem=parseInt(document.getElementById('evSem').value)||LS.currentSem;
+  const mode=document.getElementById('applyTo').value;
+  let maxPts,displayName;
+  if(selCat==='custom'){
+    const cn=document.getElementById('customCatName').value.trim();
+    const cm=parseInt(document.getElementById('customMaxPts').value);
+    if(!cn){toast('Enter a name for this custom category');return;}
+    if(isNaN(cm)||cm<1){toast('Enter the max points');return;}
+    maxPts=cm; displayName=cn;
+  } else { maxPts=c.pts; displayName=c.name; }
+  const baseName=evName||displayName;
+  let added=0;
+  if(mode==='all'){
+    if(S.students.length===0){toast('Add students first!');return;}
+    S.students.forEach(st=>{
+      const status=bulkSt[st.id]||'ok';
+      const earned=status==='ok'?maxPts:0;
+      const possible=status==='exc'?0:maxPts;
+      S.grades.push({id:uid(),sid:st.id,cat:selCat,earned,possible,date:evDate,name:baseName,notes:evNotes,absent:status!=='ok',excused:status==='exc',sem,customCatName:selCat==='custom'?displayName:undefined});
+      added++;
+    });
+  } else {
+    const sid=document.getElementById('oneStudent').value;
+    if(!sid){toast('No students added yet');return;}
+    const raw=parseInt(document.getElementById('pts').value);
+    if(isNaN(raw)){toast('Enter the points earned');return;}
+    if(raw<0||raw>maxPts){toast(`Points must be 0 – ${maxPts}`);return;}
+    S.grades.push({id:uid(),sid,cat:selCat,earned:raw,possible:maxPts,date:evDate,name:baseName,notes:evNotes,absent:false,excused:false,sem,customCatName:selCat==='custom'?displayName:undefined});
+    added=1;
+  }
+  save(); toast(`${added} grade${added!==1?'s':''} saved!`);
+  if(another){ bulkSt={}; document.getElementById('evName').value=''; document.getElementById('pts').value=''; renderBulkList(); }
+  else { resetForm(); renderForm(); }
+}
+
+// ═══════════════════════════════════════════════════
+// ATTENDANCE — LIST PAGE
+// ═══════════════════════════════════════════════════
+function renderAttendance(){
+  const list=document.getElementById('attList');
+  const sorted=[...S.attendance].sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('attLbl').textContent=`Attendance Log (${sorted.length} sessions)`;
+  if(sorted.length===0){
+    list.innerHTML=`<div class="empty"><div class="empty-ico">📋</div><div class="empty-ttl">No sessions yet</div><div class="empty-sub">Tap "Take Attendance" to record your first session</div></div>`;
+    return;
+  }
+  list.innerHTML=`<div style="display:flex;flex-direction:column;gap:8px">`+sorted.map(a=>{
+    const c=cat(a.category)||{icon:'✏️',color:'#6366f1',name:a.customCatName||'Custom'};
+    const counts={ok:0,tdy:0,exc:0,abs:0};
+    a.entries.forEach(e=>{if(counts[e.status]!==undefined)counts[e.status]++;});
+    const badges=[
+      counts.ok  ?`<span class="att-badge ab-ok">${counts.ok} present</span>`:'',
+      counts.tdy ?`<span class="att-badge ab-tdy">${counts.tdy} tardy</span>`:'',
+      counts.exc ?`<span class="att-badge ab-exc">${counts.exc} excused</span>`:'',
+      counts.abs ?`<span class="att-badge ab-abs">${counts.abs} absent</span>`:'',
+    ].filter(Boolean).join('');
+    return `<div style="display:flex;align-items:center;gap:8px">
+      <div class="att-card" style="flex:1" onclick="showAttDetail('${a.id}')">
+        <div class="att-card-ico">${c.icon}</div>
+        <div class="att-card-info">
+          <div class="att-card-name">${esc(a.name||c.name)}</div>
+          <div class="att-card-sub">${fmtDate(a.date)} · Sem ${a.sem} · ${a.category==='custom'?(a.customCatName||'Custom'):c.name}</div>
+          <div class="att-card-badges">${badges}</div>
+        </div>
+      </div>
+      <button class="att-del" onclick="confirmDelAtt('${a.id}')" title="Delete session">🗑</button>
+    </div>`;
+  }).join('')+`</div>`;
+}
+
+// ═══════════════════════════════════════════════════
+// ATTENDANCE — TAKE ATTENDANCE PAGE
+// ═══════════════════════════════════════════════════
+function resetAttForm(){
+  attSelCat=null; attStatuses={};
+  ['attEvName','attNotes','attCustomName','attCustomPts'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('attDate').value=today();
+  document.getElementById('attSem').value=LS.currentSem;
+  document.getElementById('att-grp-custom').style.display='none';
+  document.getElementById('attPtsNote').textContent='';
+}
+function renderAttForm(){
+  renderCatGrid('attCatGrid','selAttCat',attSelCat);
+  renderRollList();
+}
+function selAttCat(id){
+  attSelCat=id; const c=cat(id);
+  renderCatGrid('attCatGrid','selAttCat',attSelCat);
+  document.getElementById('att-grp-custom').style.display=id==='custom'?'':'none';
+  if(id!=='custom'&&c.pts){
+    document.getElementById('attPtsNote').textContent=
+      `Present = ${c.pts} pts · Tardy = ${Math.round(c.pts*.5)} pts · Excused = neutral · Absent = 0 pts`;
+  } else {
+    document.getElementById('attPtsNote').textContent=id==='custom'?'After entering max points, Tardy = 50% of max':'';
+  }
+}
+function renderRollList(){
+  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  sorted.forEach(s=>{if(!attStatuses[s.id]) attStatuses[s.id]='ok';});
+  const el=document.getElementById('rollList');
+  if(sorted.length===0){
+    el.innerHTML=`<div style="padding:14px;text-align:center;color:var(--txt3);font-size:14px">No students added yet. Go to Students tab first.</div>`;
+    return;
+  }
+  el.innerHTML=sorted.map(s=>{
+    const st=attStatuses[s.id]||'ok';
+    return `<div class="roll-row">
+      <div class="roll-name">${esc(s.name)}</div>
+      <div class="roll-chips">
+        <button class="rchip rchip-ok  ${st==='ok' ?'on':''}" onclick="setAttSt('${s.id}','ok')">✓</button>
+        <button class="rchip rchip-tdy ${st==='tdy'?'on':''}" onclick="setAttSt('${s.id}','tdy')">Late</button>
+        <button class="rchip rchip-exc ${st==='exc'?'on':''}" onclick="setAttSt('${s.id}','exc')">Exc</button>
+        <button class="rchip rchip-abs ${st==='abs'?'on':''}" onclick="setAttSt('${s.id}','abs')">Abs</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function setAttSt(sid,status){ attStatuses[sid]=status; renderRollList(); }
+function markAllPresent(){ S.students.forEach(s=>{attStatuses[s.id]='ok';}); renderRollList(); }
+
+function saveAttendance(){
+  if(!attSelCat){toast('Please choose a category');return;}
+  const c=cat(attSelCat);
+  let maxPts, catDisplayName;
+  if(attSelCat==='custom'){
+    const cn=document.getElementById('attCustomName').value.trim();
+    const cm=parseInt(document.getElementById('attCustomPts').value);
+    if(!cn){toast('Enter a category name');return;}
+    if(isNaN(cm)||cm<1){toast('Enter max points');return;}
+    maxPts=cm; catDisplayName=cn;
+  } else { maxPts=c.pts; catDisplayName=c.name; }
+
+  const evName=document.getElementById('attEvName').value.trim()||catDisplayName;
+  const date=document.getElementById('attDate').value||today();
+  const sem=parseInt(document.getElementById('attSem').value)||LS.currentSem;
+  const notes=document.getElementById('attNotes').value.trim();
+  if(S.students.length===0){toast('No students added yet');return;}
+
+  const sessionId=uid();
+  const entries=S.students.map(st=>({sid:st.id,status:attStatuses[st.id]||'ok'}));
+
+  // Save attendance session
+  S.attendance.push({
+    id:sessionId, date, sem, category:attSelCat,
+    customCatName:attSelCat==='custom'?catDisplayName:undefined,
+    name:evName, notes, entries,
+  });
+
+  // Create grade entries for each student
+  entries.forEach(e=>{
+    const{earned,possible}=attPts(e.status,maxPts);
+    S.grades.push({
+      id:uid(), sid:e.sid, cat:attSelCat,
+      earned, possible, date, name:evName, notes,
+      absent:e.status!=='ok', excused:e.status==='exc', tardy:e.status==='tdy',
+      sem, attId:sessionId,
+      customCatName:attSelCat==='custom'?catDisplayName:undefined,
+    });
+  });
+
+  save();
+  toast('Attendance saved!');
+  showPage('attendance',false);
+}
+
+// ═══════════════════════════════════════════════════
+// ATTENDANCE — SESSION DETAIL MODAL
+// ═══════════════════════════════════════════════════
+function showAttDetail(id){
+  const a=S.attendance.find(x=>x.id===id); if(!a) return;
+  const c=cat(a.category)||{icon:'✏️',color:'#6366f1'};
+  const sorted=[...a.entries].sort((x,y)=>{
+    const nx=S.students.find(s=>s.id===x.sid)?.name||'';
+    const ny=S.students.find(s=>s.id===y.sid)?.name||'';
+    return nx.localeCompare(ny);
+  });
+  const statusLabel={ok:'Present',tdy:'Tardy',exc:'Excused',abs:'Absent'};
+  const statusClass={ok:'ab-ok',tdy:'ab-tdy',exc:'ab-exc',abs:'ab-abs'};
+  document.getElementById('attDetailBody').innerHTML=`
+    <div class="modal-ttl">${esc(a.name||c.name)}</div>
+    <p style="font-size:14px;color:var(--txt2);margin-bottom:16px">${fmtDate(a.date)} · Semester ${a.sem}</p>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:20px">
+      ${sorted.map(e=>{
+        const st=S.students.find(s=>s.id===e.sid);
+        return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--bdr)">
+          <div style="flex:1;font-size:15px;font-weight:500">${esc(st?.name||'Unknown')}</div>
+          <span class="att-badge ${statusClass[e.status]||'ab-ok'}">${statusLabel[e.status]||'Present'}</span>
+        </div>`;
+      }).join('')}
+    </div>
+    ${a.notes?`<p style="font-size:13px;color:var(--txt2);margin-bottom:16px">📝 ${esc(a.notes)}</p>`:''}
+    <button class="btn btn-out btn-blk" onclick="closeModal('attDetailModal')">Close</button>`;
+  openModal('attDetailModal');
+}
+
+function confirmDelAtt(id){
+  const a=S.attendance.find(x=>x.id===id); if(!a) return;
+  document.getElementById('confirmTtl').textContent='Delete this attendance session?';
+  document.getElementById('confirmMsg').textContent='This will also delete the grade entries that were created with it. Cannot be undone.';
+  document.getElementById('confirmOk').onclick=()=>{
+    S.attendance=S.attendance.filter(x=>x.id!==id);
+    S.grades=S.grades.filter(g=>g.attId!==id);
+    save(); renderAttendance(); closeModal('confirmModal'); toast('Session deleted');
+  };
+  openModal('confirmModal');
+}
+
+// ═══════════════════════════════════════════════════
+// STUDENT DETAIL
+// ═══════════════════════════════════════════════════
+function setDetailSem(sem){ detailSem=sem; renderDetail(detailId); }
+
+function renderDetail(sid){
+  const st=S.students.find(s=>s.id===sid); if(!st) return;
+  document.getElementById('hdrTitle').textContent=st.name;
+  const{earned,possible}=stats(sid,detailSem);
+  const lg=letterGrade(earned,possible), p=pct(earned,possible);
+
+  // Term cards
+  const termCards=TERMS.map(t=>{
+    const ratio=termPct(sid,t.id); const lg2=ltrRatio(ratio);
+    const semChips=t.sems.map(s=>{
+      const ss=stats(sid,s); const sg=letterGrade(ss.earned,ss.possible);
+      return `<span class="term-sem-chip">S${s}: ${sg}${ss.possible>0?` (${pct(ss.earned,ss.possible)}%)`:''}`;
+    }).join('</span>');
+    return `<div class="term-card">
+      <div class="term-lbl">${t.label}</div>
+      <div class="term-grade g${esc(lg2)}">${lg2}</div>
+      ${ratio!==null?`<div style="font-size:12px;color:var(--txt2);margin-top:2px">${Math.round(ratio*100)}% avg</div>`:''}
+      <div class="term-sems">${semChips}</span></div>
+    </div>`;
+  }).join('');
+
+  // Attendance summary
+  const attAll=attSummary(sid,0);
+  const attSumHtml=attAll.total===0?
+    `<div style="font-size:13px;color:var(--txt3)">No attendance recorded yet</div>`:
+    `<div class="att-sum-row">
+      <span class="att-sum-pill" style="background:#dcfce7;color:#15803d">${attAll.ok} present</span>
+      ${attAll.tdy?`<span class="att-sum-pill" style="background:#fef3c7;color:#92400e">${attAll.tdy} tardy</span>`:''}
+      ${attAll.exc?`<span class="att-sum-pill" style="background:#ede9fe;color:#6d28d9">${attAll.exc} excused</span>`:''}
+      ${attAll.abs?`<span class="att-sum-pill" style="background:#fee2e2;color:#991b1b">${attAll.abs} absent</span>`:''}
+      <span style="font-size:12px;color:var(--txt3);align-self:center">(${attAll.total} sessions)</span>
+    </div>`;
+
+  // Cat bars
+  const{bycat}=stats(sid,detailSem);
+  const catBars=CATS.filter(c=>c.id!=='custom').map(c=>{
+    const d=bycat[c.id]; const cp=d.possible>0?pct(d.earned,d.possible):0;
+    return `<div class="cat-bar-row">
+      <div class="cat-bar-ico">${c.icon}</div>
+      <div class="cat-bar-inf"><div class="cat-bar-lbl">${c.name}</div>
+        <div class="cat-bar-wrap"><div class="cat-bar" style="background:${c.color};width:${cp}%"></div></div>
+      </div>
+      <div class="cat-bar-pts" style="color:${c.color}">${d.possible>0?`${d.earned}/${d.possible}`:'—'}</div>
+    </div>`;
+  }).join('');
+  const custGs=stuGrades(sid,detailSem).filter(g=>g.cat==='custom');
+  const custBar=custGs.length>0?(()=>{
+    const ce=custGs.reduce((a,g)=>a+g.earned,0), cp=custGs.reduce((a,g)=>a+g.possible,0);
+    return `<div class="cat-bar-row"><div class="cat-bar-ico">✏️</div>
+      <div class="cat-bar-inf"><div class="cat-bar-lbl">Custom</div>
+        <div class="cat-bar-wrap"><div class="cat-bar" style="background:#6366f1;width:${cp>0?pct(ce,cp):0}%"></div></div>
+      </div>
+      <div class="cat-bar-pts" style="color:#6366f1">${cp>0?`${ce}/${cp}`:'—'}</div>
+    </div>`;
+  })():'';
+
+  // Grade history
+  const gs=stuGrades(sid,detailSem).sort((a,b)=>b.date.localeCompare(a.date));
+  let history='';
+  if(gs.length===0){
+    history=`<div class="empty" style="padding:32px"><div class="empty-ico">📋</div><div class="empty-ttl">No grades yet</div><div class="empty-sub">Tap the + tab to add a grade</div></div>`;
+  } else {
+    history=`<div class="gh">`+gs.map(g=>{
+      const c=cat(g.cat); const color=c?.color||'#6366f1';
+      const catLabel=g.cat==='custom'?(g.customCatName||'Custom'):(c?.name||'Custom');
+      const ptsColor=g.earned<g.possible?'var(--red)':color;
+      const badge=g.absent?(g.excused?`<span class="tag tag-exc">EXCUSED</span>`:`<span class="tag tag-abs">ABSENT</span>`)
+        :(g.tardy?`<span class="tag tag-tdy">TARDY</span>`:'');
+      const attTag=g.attId?`<span class="tag tag-att">📋</span>`:'';
+      return `<div class="ge">
+        <div class="ge-dot" style="background:${color}"></div>
+        <div class="ge-info">
+          <div class="ge-ev">${esc(g.name||catLabel)}</div>
+          <div class="ge-meta">${catLabel} · ${fmtDate(g.date)} <span class="tag tag-sem">S${g.sem}</span>${badge}${attTag}${g.notes?`<br><span style="color:var(--txt3)">${esc(g.notes)}</span>`:''}</div>
+        </div>
+        <div class="ge-pts"><div class="ge-earned" style="color:${ptsColor}">${g.earned}</div><div class="ge-max">/ ${g.possible}</div></div>
+        <button class="ge-del" onclick="confirmDelGrade('${g.id}','${sid}')" title="Delete">🗑</button>
+      </div>`;
+    }).join('')+`</div>`;
+  }
+
+  document.getElementById('detailBody').innerHTML=`
+    <div class="det-hdr">
+      <div class="det-av">${initials(st.name)}</div>
+      <div><div class="det-name">${esc(st.name)}</div><div class="det-pts">${possible>0?`${earned} / ${possible} pts`:'No grades yet'}</div></div>
+      <div style="text-align:right;margin-left:auto"><div class="det-lg g${esc(lg)}">${lg}</div>${possible>0?`<div class="det-pct">${p}%</div>`:''}</div>
+    </div>
+    <div class="sec">
+      <div class="sec-lbl" style="margin-bottom:10px">Term Overview</div>
+      <div class="term-grid">${termCards}</div>
+
+      <div class="sec-lbl" style="margin-bottom:8px">Attendance</div>
+      <div class="att-sum-strip">${attSumHtml}</div>
+
+      <div class="sec-lbl" style="margin-bottom:10px">Grade Breakdown</div>
+      <div class="card" style="padding:16px;margin-bottom:16px;display:flex;flex-direction:column;gap:12px">${catBars}${custBar}</div>
+
+      <div style="margin-bottom:10px">
+        <div class="sec-lbl" style="margin-bottom:8px">Grade History</div>
+        <div class="sem-tabs" id="detailTabs" style="padding:0 0 8px"></div>
+      </div>
+      ${history}
+    </div>`;
+
+  renderSemTabs('detailTabs',detailSem,'setDetailSem');
+}
+
+// ═══════════════════════════════════════════════════
+// STUDENTS
+// ═══════════════════════════════════════════════════
+function addStudents(){
+  const names=document.getElementById('newNames').value.split('\n').map(n=>n.trim()).filter(Boolean);
+  if(names.length===0){toast('Enter at least one name');return;}
+  let added=0;
+  names.forEach(name=>{ if(!S.students.find(s=>s.name.toLowerCase()===name.toLowerCase())){ S.students.push({id:uid(),name}); added++; } });
+  save(); closeModal('addStudModal'); renderRoster(); toast(`${added} student${added!==1?'s':''} added!`);
+}
+
+// ═══════════════════════════════════════════════════
+// SETTINGS
+// ═══════════════════════════════════════════════════
+function setCurrentSem(n){ LS.currentSem=n; saveLS(); }
+function renderSettings(){
+  document.getElementById('settingsSem').value=LS.currentSem;
+  updateSyncUI(); setStatusLbl(LS.sync?'Connected':'Not configured');
+  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  const el=document.getElementById('settingsStudents');
+  if(sorted.length===0){el.innerHTML=`<div class="srow" style="cursor:default;color:var(--txt3)">No students yet</div>`;return;}
+  el.innerHTML=sorted.map(s=>`
+    <div class="srow"><span class="srow-ico">👤</span>
+      <div class="srow-txt"><div class="srow-ttl">${esc(s.name)}</div><div class="srow-sub">${S.grades.filter(g=>g.sid===s.id).length} grades · ${attSummary(s.id).total} attendance sessions</div></div>
+      <button onclick="confirmDelStudent('${s.id}')" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:18px;padding:6px">🗑</button>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════
+// DELETE / CONFIRM
+// ═══════════════════════════════════════════════════
+function confirmDelGrade(gid,sid){
+  document.getElementById('confirmTtl').textContent='Delete this grade?';
+  document.getElementById('confirmMsg').textContent='This cannot be undone.';
+  document.getElementById('confirmOk').onclick=()=>{ S.grades=S.grades.filter(g=>g.id!==gid); save(); renderDetail(sid); closeModal('confirmModal'); toast('Grade deleted'); };
+  openModal('confirmModal');
+}
+function confirmDelStudent(sid){
+  const st=S.students.find(s=>s.id===sid); if(!st) return;
+  document.getElementById('confirmTtl').textContent=`Remove ${st.name}?`;
+  document.getElementById('confirmMsg').textContent='This will also delete all their grades and attendance records.';
+  document.getElementById('confirmOk').onclick=()=>{
+    S.students=S.students.filter(s=>s.id!==sid);
+    S.grades=S.grades.filter(g=>g.sid!==sid);
+    S.attendance=S.attendance.map(a=>({...a,entries:a.entries.filter(e=>e.sid!==sid)}));
+    save(); renderSettings(); renderRoster(); closeModal('confirmModal'); toast('Student removed');
+  };
+  openModal('confirmModal');
+}
+
+// ═══════════════════════════════════════════════════
+// EXPORT / IMPORT
+// ═══════════════════════════════════════════════════
+function exportData(){
+  const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob); const a=document.createElement('a');
+  a.href=url; a.download=`band-grades-${today()}.json`; a.click(); URL.revokeObjectURL(url); toast('Grades exported!');
+}
+function importData(ev){
+  const file=ev.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{ try { const data=JSON.parse(e.target.result); if(Array.isArray(data.students)&&Array.isArray(data.grades)){ S=data; if(!S.attendance) S.attendance=[]; save(); renderRoster(); renderSettings(); toast('Data imported!'); } else toast('Invalid backup file'); } catch{toast('Could not read file');} };
+  reader.readAsText(file); ev.target.value='';
+}
+
+// ═══════════════════════════════════════════════════
+// MODALS & TOAST
+// ═══════════════════════════════════════════════════
+function openModal(id){ document.getElementById(id).classList.add('on'); }
+function closeModal(id){ document.getElementById(id).classList.remove('on'); }
+document.querySelectorAll('.modal-bg').forEach(bg=>{ bg.addEventListener('click',e=>{ if(e.target===bg) bg.classList.remove('on'); }); });
+
+let _t;
+function toast(msg){ const el=document.getElementById('toast'); el.textContent=msg; el.classList.add('on'); clearTimeout(_t); _t=setTimeout(()=>el.classList.remove('on'),2200); }
+
+// ═══════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════
+load();
+renderRoster();
+renderForm();
+if(LS.sync) syncPull();
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&LS.sync) syncPull(); });
+
+// iOS home-screen icon
+(function(){ try {
+  const c=document.createElement('canvas'); c.width=c.height=180;
+  const ctx=c.getContext('2d'); ctx.fillStyle='#1e3a8a';
+  ctx.beginPath(); ctx.roundRect(0,0,180,180,36); ctx.fill();
+  ctx.font='110px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('🎵',90,92);
+  const link=document.createElement('link'); link.rel='apple-touch-icon'; link.href=c.toDataURL('image/png');
+  document.head.appendChild(link);
+} catch(e){} })();
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
