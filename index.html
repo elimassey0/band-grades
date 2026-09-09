@@ -173,6 +173,8 @@
     .ge-max { font-size:12px; color:var(--txt2); }
     .ge-del { background:none; border:none; color:var(--txt3); cursor:pointer; padding:4px; border-radius:4px; font-size:16px; flex-shrink:0; }
     .ge-del:active { color:var(--red); }
+    .ge-edit { background:none; border:none; color:var(--txt3); cursor:pointer; padding:4px; border-radius:4px; font-size:15px; flex-shrink:0; }
+    .ge-edit:active { color:var(--blue); }
     .tag { display:inline-block; font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; vertical-align:middle; margin-left:4px; }
     .tag-exc{background:#fef3c7;color:#92400e;} .tag-abs{background:#fee2e2;color:#991b1b;}
     .tag-tdy{background:#fef3c7;color:#92400e;} .tag-sem{background:#e0e7ff;color:#3730a3;}
@@ -223,7 +225,10 @@
       <div class="sec">
         <div class="sec-hdr">
           <span class="sec-lbl" id="rosterLbl">Students</span>
-          <button class="btn btn-navy btn-sm" onclick="openModal('addStudModal')">+ Add Students</button>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button class="btn btn-out btn-sm" id="sortToggleBtn" onclick="toggleSort()">↕ First Name</button>
+            <button class="btn btn-navy btn-sm" onclick="openModal('addStudModal')">+ Add</button>
+          </div>
         </div>
         <div class="slist" id="studentList"></div>
       </div>
@@ -407,11 +412,30 @@
   </div>
 </div>
 
-<!-- Attendance session detail modal -->
+<!-- Attendance session detail/edit modal -->
 <div class="modal-bg" id="attDetailModal">
   <div class="modal">
     <div class="modal-handle"></div>
     <div id="attDetailBody"></div>
+  </div>
+</div>
+
+<!-- Edit Grade modal -->
+<div class="modal-bg" id="editGradeModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-ttl">Edit Grade</div>
+    <div class="fg"><label class="fl">Event Name</label><input class="fi" id="editGradeName" type="text" placeholder="Event name"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="fg"><label class="fl">Points Earned</label><input class="fi" id="editGradeEarned" type="number" min="0" placeholder="e.g. 85"></div>
+      <div class="fg"><label class="fl">Max Points</label><input class="fi" id="editGradePossible" type="number" min="0" placeholder="e.g. 100"></div>
+    </div>
+    <div class="fg"><label class="fl">Notes (optional)</label><textarea class="ft" id="editGradeNotes" rows="2"></textarea></div>
+    <p style="font-size:12px;color:var(--txt3);margin-bottom:16px" id="editGradeAttNote" style="display:none"></p>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-navy btn-blk" onclick="saveGradeEdit()">Save Changes</button>
+      <button class="btn btn-out" onclick="closeModal('editGradeModal')">Cancel</button>
+    </div>
   </div>
 </div>
 
@@ -434,12 +458,14 @@ const TERMS = [{ id:1, label:'Term 1', sems:[1,2] }, { id:2, label:'Term 2', sem
 // STATE
 // ═══════════════════════════════════════════════════
 let S  = { students:[], grades:[], attendance:[], _ts:0 };
-let LS = { currentSem:1, sync:null };
+let LS = { currentSem:1, sync:null, sortBy:'first' };
 
 // UI
 let curPage='roster', navHist=[];
 let selCat=null, bulkSt={}, rosterSem=0, detailSem=0, detailId=null;
 let attSelCat=null, attStatuses={};
+let editAttSt={};                     // temp statuses while editing an attendance session
+let editGradeId=null, editGradeSid=null; // grade currently being edited
 
 // ═══════════════════════════════════════════════════
 // PERSISTENCE
@@ -567,6 +593,22 @@ function attSummary(sid, sem=0){
   return{ok,tdy,exc,abs,total:ok+tdy+exc+abs};
 }
 
+// ── Sort helper ──────────────────────────────────
+// Returns a new sorted array based on LS.sortBy ('first' or 'last')
+function sortStudents(arr){
+  const by=LS.sortBy||'first';
+  return [...arr].sort((a,b)=>{
+    const ka=by==='last'?(a.name.split(' ').pop()||a.name):a.name;
+    const kb=by==='last'?(b.name.split(' ').pop()||b.name):b.name;
+    return ka.localeCompare(kb);
+  });
+}
+function toggleSort(){
+  LS.sortBy=(LS.sortBy==='last')?'first':'last';
+  saveLS();
+  renderRoster();
+}
+
 // ═══════════════════════════════════════════════════
 // NAVIGATION
 // ═══════════════════════════════════════════════════
@@ -608,11 +650,14 @@ function setRosterSem(sem){ rosterSem=sem; renderRoster(); }
 
 function renderRoster(){
   renderSemTabs('rosterTabs',rosterSem,'setRosterSem');
-  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  const sorted=sortStudents(S.students);
+  // Update sort button label
+  const sortBtn=document.getElementById('sortToggleBtn');
+  if(sortBtn) sortBtn.textContent=(LS.sortBy==='last')?'↕ Last Name':'↕ First Name';
   document.getElementById('rosterLbl').textContent=`Students (${sorted.length})`;
   const list=document.getElementById('studentList');
   if(sorted.length===0){
-    list.innerHTML=`<div class="empty"><div class="empty-ico">🎶</div><div class="empty-ttl">No students yet</div><div class="empty-sub">Tap "+ Add Students" to get started</div></div>`;
+    list.innerHTML=`<div class="empty"><div class="empty-ico">🎶</div><div class="empty-ttl">No students yet</div><div class="empty-sub">Tap "+ Add" to get started</div></div>`;
     return;
   }
   list.innerHTML=sorted.map(st=>{
@@ -645,12 +690,12 @@ function renderForm(){
   renderCatGrid('catGrid','selGradeCat',selCat);
   document.getElementById('evDate').value=today();
   document.getElementById('evSem').value=LS.currentSem;
-  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  const sorted=sortStudents(S.students);
   document.getElementById('oneStudent').innerHTML=sorted.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
   renderBulkList();
 }
 function renderBulkList(){
-  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  const sorted=sortStudents(S.students);
   sorted.forEach(s=>{if(!bulkSt[s.id]) bulkSt[s.id]='ok';});
   const el=document.getElementById('bulkList');
   if(sorted.length===0){el.innerHTML=`<div style="padding:14px;text-align:center;color:var(--txt3);font-size:14px">No students added yet.</div>`;return;}
@@ -787,7 +832,7 @@ function selAttCat(id){
   }
 }
 function renderRollList(){
-  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  const sorted=sortStudents(S.students);
   sorted.forEach(s=>{if(!attStatuses[s.id]) attStatuses[s.id]='ok';});
   const el=document.getElementById('rollList');
   if(sorted.length===0){
@@ -856,7 +901,7 @@ function saveAttendance(){
 }
 
 // ═══════════════════════════════════════════════════
-// ATTENDANCE — SESSION DETAIL MODAL
+// ATTENDANCE — SESSION DETAIL MODAL (view + edit)
 // ═══════════════════════════════════════════════════
 function showAttDetail(id){
   const a=S.attendance.find(x=>x.id===id); if(!a) return;
@@ -881,8 +926,96 @@ function showAttDetail(id){
       }).join('')}
     </div>
     ${a.notes?`<p style="font-size:13px;color:var(--txt2);margin-bottom:16px">📝 ${esc(a.notes)}</p>`:''}
-    <button class="btn btn-out btn-blk" onclick="closeModal('attDetailModal')">Close</button>`;
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-navy" onclick="editAttSession('${a.id}')">✏️ Edit</button>
+      <button class="btn btn-out btn-blk" onclick="closeModal('attDetailModal')">Close</button>
+    </div>`;
   openModal('attDetailModal');
+}
+
+// Switch the attendance detail modal into edit mode
+function editAttSession(sessionId){
+  const a=S.attendance.find(x=>x.id===sessionId); if(!a) return;
+  const c=cat(a.category)||{icon:'✏️',color:'#6366f1',name:a.customCatName||'Custom'};
+  // Load current statuses into edit state
+  editAttSt={};
+  a.entries.forEach(e=>{ editAttSt[e.sid]=e.status; });
+  document.getElementById('attDetailBody').innerHTML=`
+    <div class="modal-ttl">✏️ Edit: ${esc(a.name||c.name)}</div>
+    <p style="font-size:13px;color:var(--txt2);margin-bottom:16px">${fmtDate(a.date)} · Semester ${a.sem} · Changes update grades automatically.</p>
+    <div class="roll-list" id="editRollList" style="margin-bottom:20px"></div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-navy btn-blk" onclick="saveAttEdit('${sessionId}')">Save Changes</button>
+      <button class="btn btn-out" onclick="showAttDetail('${sessionId}')">Cancel</button>
+    </div>`;
+  renderEditRollList(sessionId);
+}
+
+function renderEditRollList(sessionId){
+  const a=S.attendance.find(x=>x.id===sessionId); if(!a) return;
+  // Sort entries by student name using current sort preference
+  const sortedEntries=[...a.entries].sort((x,y)=>{
+    const nx=S.students.find(s=>s.id===x.sid)?.name||'';
+    const ny=S.students.find(s=>s.id===y.sid)?.name||'';
+    const by=LS.sortBy||'first';
+    const kx=by==='last'?(nx.split(' ').pop()||nx):nx;
+    const ky=by==='last'?(ny.split(' ').pop()||ny):ny;
+    return kx.localeCompare(ky);
+  });
+  const el=document.getElementById('editRollList'); if(!el) return;
+  el.innerHTML=sortedEntries.map(e=>{
+    const st=S.students.find(s=>s.id===e.sid);
+    const status=editAttSt[e.sid]||e.status;
+    return `<div class="roll-row">
+      <div class="roll-name">${esc(st?.name||'Unknown')}</div>
+      <div class="roll-chips">
+        <button class="rchip rchip-ok  ${status==='ok' ?'on':''}" onclick="setEditAttSt('${sessionId}','${e.sid}','ok')">✓</button>
+        <button class="rchip rchip-tdy ${status==='tdy'?'on':''}" onclick="setEditAttSt('${sessionId}','${e.sid}','tdy')">Late</button>
+        <button class="rchip rchip-exc ${status==='exc'?'on':''}" onclick="setEditAttSt('${sessionId}','${e.sid}','exc')">Exc</button>
+        <button class="rchip rchip-abs ${status==='abs'?'on':''}" onclick="setEditAttSt('${sessionId}','${e.sid}','abs')">Abs</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function setEditAttSt(sessionId, sid, status){
+  editAttSt[sid]=status;
+  renderEditRollList(sessionId);
+}
+
+function saveAttEdit(sessionId){
+  const a=S.attendance.find(x=>x.id===sessionId); if(!a) return;
+  // Figure out max points for this session's category
+  let maxPts;
+  if(a.category==='custom'){
+    // Find the max pts from existing linked grades (they all share the same possible if not excused)
+    const linked=S.grades.filter(g=>g.attId===sessionId&&g.possible>0);
+    maxPts=linked.length>0?linked[0].possible:0;
+  } else {
+    const c=cat(a.category); maxPts=c?c.pts:75;
+  }
+
+  // Update attendance session entries
+  a.entries=a.entries.map(e=>({...e, status: editAttSt[e.sid]||e.status}));
+
+  // Update linked grade entries
+  a.entries.forEach(e=>{
+    const g=S.grades.find(gr=>gr.attId===sessionId&&gr.sid===e.sid);
+    if(g){
+      const pts=attPts(e.status, maxPts);
+      g.earned=pts.earned;
+      g.possible=pts.possible;
+      g.absent=e.status!=='ok';
+      g.excused=e.status==='exc';
+      g.tardy=e.status==='tdy';
+    }
+  });
+
+  save();
+  toast('Attendance updated!');
+  closeModal('attDetailModal');
+  renderAttendance();
+  if(curPage==='detail'&&detailId) renderDetail(detailId);
 }
 
 function confirmDelAtt(id){
@@ -978,6 +1111,7 @@ function renderDetail(sid){
           <div class="ge-meta">${catLabel} · ${fmtDate(g.date)} <span class="tag tag-sem">S${g.sem}</span>${badge}${attTag}${g.notes?`<br><span style="color:var(--txt3)">${esc(g.notes)}</span>`:''}</div>
         </div>
         <div class="ge-pts"><div class="ge-earned" style="color:${ptsColor}">${g.earned}</div><div class="ge-max">/ ${g.possible}</div></div>
+        <button class="ge-edit" onclick="editGrade('${g.id}','${sid}')" title="Edit">✏️</button>
         <button class="ge-del" onclick="confirmDelGrade('${g.id}','${sid}')" title="Delete">🗑</button>
       </div>`;
     }).join('')+`</div>`;
@@ -1010,6 +1144,44 @@ function renderDetail(sid){
 }
 
 // ═══════════════════════════════════════════════════
+// EDIT GRADE
+// ═══════════════════════════════════════════════════
+function editGrade(gid, sid){
+  const g=S.grades.find(x=>x.id===gid); if(!g) return;
+  editGradeId=gid; editGradeSid=sid;
+  document.getElementById('editGradeName').value=g.name||'';
+  document.getElementById('editGradeEarned').value=g.earned;
+  document.getElementById('editGradePossible').value=g.possible;
+  document.getElementById('editGradeNotes').value=g.notes||'';
+  // Show note if this grade is attendance-linked
+  const noteEl=document.getElementById('editGradeAttNote');
+  if(g.attId){
+    noteEl.style.display='';
+    noteEl.textContent='📋 This grade was created from attendance. To change Present/Absent/Excused/Tardy status, edit the attendance session instead.';
+  } else {
+    noteEl.style.display='none';
+  }
+  openModal('editGradeModal');
+}
+
+function saveGradeEdit(){
+  const g=S.grades.find(x=>x.id===editGradeId); if(!g){closeModal('editGradeModal');return;}
+  const name=document.getElementById('editGradeName').value.trim();
+  const earned=parseInt(document.getElementById('editGradeEarned').value);
+  const possible=parseInt(document.getElementById('editGradePossible').value);
+  const notes=document.getElementById('editGradeNotes').value.trim();
+  if(isNaN(earned)||earned<0){toast('Enter valid points earned');return;}
+  if(isNaN(possible)||possible<0){toast('Enter valid max points');return;}
+  if(earned>possible){toast('Earned points cannot exceed max points');return;}
+  if(name) g.name=name;
+  g.earned=earned; g.possible=possible; g.notes=notes;
+  save();
+  closeModal('editGradeModal');
+  if(editGradeSid) renderDetail(editGradeSid);
+  toast('Grade updated!');
+}
+
+// ═══════════════════════════════════════════════════
 // STUDENTS
 // ═══════════════════════════════════════════════════
 function addStudents(){
@@ -1027,7 +1199,7 @@ function setCurrentSem(n){ LS.currentSem=n; saveLS(); }
 function renderSettings(){
   document.getElementById('settingsSem').value=LS.currentSem;
   updateSyncUI(); setStatusLbl(LS.sync?'Connected':'Not configured');
-  const sorted=[...S.students].sort((a,b)=>a.name.localeCompare(b.name));
+  const sorted=sortStudents(S.students);
   const el=document.getElementById('settingsStudents');
   if(sorted.length===0){el.innerHTML=`<div class="srow" style="cursor:default;color:var(--txt3)">No students yet</div>`;return;}
   el.innerHTML=sorted.map(s=>`
